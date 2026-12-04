@@ -393,3 +393,109 @@ python3 scripts/capacity_report.py --results /tmp/m8-jwt-run \
   --report /tmp/m8-jwt-run/REPORT.md \
   --jpg /tmp/m8-jwt-run/baseline-summary.jpg
 ```
+
+### D. Demo FinOps: Asumsi, Biaya Bulanan, dan Unit Cost
+
+Jalankan dari **root repo** di Linux. Perintah bagian D kompatibel dengan **Bash dan Fish**; membutuhkan `python3`, tanpa menyalakan cluster atau memakai token. Perhitungan memakai fungsi `cost_model()` yang juga dipakai laporan dan unit test.
+
+**1. Tampilkan asumsi yang digunakan:**
+
+```bash
+python3 -m json.tool docs/capacity/cost-assumptions.json
+```
+
+Model ini **ilustrasi provider-neutral**, bukan harga vendor atau tagihan cloud aktual. Nilai pada file saat panduan ditulis:
+
+| Komponen | Asumsi | Perhitungan bulanan |
+|---|---|---|
+| CPU VM | 2 vCPU; Rp1.000/vCPU-jam | 2 × 1.000 × 720 = Rp1.440.000 |
+| Memori VM | 4 GiB; Rp100/GiB-jam | 4 × 100 × 720 = Rp288.000 |
+| Storage | 20 GiB; Rp500/GiB-bulan | 20 × 500 = Rp10.000 |
+| Biaya tetap tambahan | Rp0/bulan | Rp0 |
+| **Total** | **720 jam/bulan** | **Rp1.738.000/bulan** |
+
+Storage sudah bertarif per bulan, jadi **tidak dikalikan 720**. Angka 720 adalah asumsi bulan 30 hari, bukan seluruh bulan kalender. Jika file asumsi diubah, gunakan output perhitungan terbaru; tabel di atas hanya contoh dari model tersebut.
+
+**2. Hitung langsung melalui fungsi project:**
+
+```bash
+python3 -c 'import json, sys; sys.path.insert(0, "scripts"); from capacity import cost_model; m=json.load(open("docs/capacity/cost-assumptions.json")); print(json.dumps(cost_model(m), indent=2))'
+```
+
+Output yang diharapkan **untuk asumsi di atas**:
+
+```json
+{
+  "monthly_total_idr": 1738000,
+  "idr_per_1000_successful_requests": 17380.0
+}
+```
+
+Rumus:
+
+```text
+Biaya bulanan = jam × (vCPU × tarif CPU/jam + GiB RAM × tarif RAM/jam)
+                + GiB storage × tarif storage/bulan + biaya tetap
+
+Biaya per 1.000 request sukses = biaya bulanan / request sukses bulanan × 1.000
+                              = 1.738.000 / 100.000 × 1.000
+                              = Rp17.380
+```
+
+`monthly_successful_requests=100000` adalah **asumsi volume bulanan**, bukan hasil load test. Jangan langsung mengalikan RPS uji singkat menjadi volume sebulan. Pembaginya request **sukses**, bukan seluruh percobaan. Request yang timeout atau gagal tetap bisa memakai resource, tetapi tidak menambah pembagi sukses.
+
+**3. Tunjukkan pengaruh volume terhadap unit cost:**
+
+```bash
+python3 -c '
+import json, sys
+sys.path.insert(0, "scripts")
+from capacity import cost_model
+m = json.load(open("docs/capacity/cost-assumptions.json"))
+print("Volume sukses/bulan | IDR/bulan | IDR/1.000 sukses")
+for volume in (50000, 100000, 200000):
+    scenario = dict(m, monthly_successful_requests=volume)
+    cost = cost_model(scenario)
+    print(volume, cost["monthly_total_idr"], cost["idr_per_1000_successful_requests"], sep=" | ")
+'
+```
+
+Dengan VM/tarif yang sama, hasil ilustratif:
+
+| Request sukses/bulan | Biaya bulanan | Biaya/1.000 request sukses |
+|---|---|---|
+| 50.000 | Rp1.738.000 | Rp34.760 |
+| 100.000 | Rp1.738.000 | Rp17.380 |
+| 200.000 | Rp1.738.000 | Rp8.690 |
+
+Skenario hanya mengubah volume di memori; file model tidak berubah. Unit cost turun karena biaya VM dibagi lebih banyak request sukses. **Belum membuktikan VM mampu melayani volume itu**, dan biaya nyata bisa meningkat jika perlu VM tambahan atau tarif berbasis pemakaian.
+
+### E. Hubungkan FinOps dengan Resource dan Grafana
+
+```bash
+# Bash dan Fish; pakai namespace/deployment Linux yang sama dengan bagian A/B
+kubectl -n capstone top pods
+kubectl -n capstone get deployment capstone-app -o jsonpath='{.spec.template.spec.containers[*].resources}'
+echo
+```
+
+1. Baca CPU/RAM saat idle dan saat beban dari bagian B. Buka Grafana untuk melihat traffic, error, dan latency pada periode yang sama.
+2. Bandingkan maksimum **yang tersampel** dengan requests/limits aktual. `100m` berarti 0,1 CPU; `500m` berarti 0,5 CPU. CPU/RAM boleh melewati requests, tetapi limit tetap perlu diperhatikan.
+3. Hitung headroom CPU: `(limit CPU m - maksimum CPU m) / limit CPU m × 100%`. Memori memakai rumus sama dengan satuan MiB. Headroom ini sisa terhadap limit pada sampel tersebut, bukan jaminan kapasitas tambahan atau jumlah pengguna maksimum.
+4. Panel **JVM Heap Memory** hanya sebagian memori proses. Panel **CPU Usage (%)** memakai metrics proses/sistem; jangan langsung menyamakannya dengan persentase limit CPU pod. Gunakan Metrics API dari script atau `kubectl top` untuk pemakaian pod.
+5. Jika ada timeout/503 atau latency buruk, layanan belum bisa disebut stabil walaupun pemakaian di bawah limit. p95 client pada `capacity.py` hanya menghitung respons 2xx. Timeout client dan 503 dari Ingress bisa tidak muncul pada metrics aplikasi di Grafana.
+6. Ajukan rightsizing berdasarkan hasil beberapa fase, kemudian ubah melalui GitOps dan ukur ulang. Menurunkan requests pod **tidak otomatis menurunkan tagihan VM tetap**; penghematan baru terbukti jika VM/jumlah node atau komponen biaya benar-benar berubah dan target layanan tetap terpenuhi.
+
+Model biaya di bagian D mencakup **satu VM**, bukan satu pod. VM juga membutuhkan resource untuk OS, Kubernetes, dan workload lain. Model bukan perhitungan biaya seluruh laptop/stack capstone. Pajak, egress, backup, operasional manusia, high availability, serta registry, CI, dan observability terpisah masih dikecualikan sesuai file asumsi. CloudStack masih rencana pemetaan deployment; jangan menyebutnya migrasi atau tagihan aktual tanpa bukti.
+
+### F. Urutan Presentasi FinOps dan Evidence
+
+Urutan demo: **resource pod → hasil beban/Grafana → asumsi biaya → output perhitungan → unit cost → keputusan**. Bagian D dapat dijalankan walaupun cluster tidak aktif; bagian A/B/E memerlukan runtime sehat. Generator JPG di bagian C membutuhkan Pillow; perhitungan biaya di bagian D cukup Python standard library.
+
+Penjelasan lisan singkat:
+
+> “Kami cek resource saat diberi beban. Setelah tahu kebutuhan dan batas layanan, kami hitung biaya memakai asumsi satu VM 2 vCPU, RAM 4 GiB, dan storage 20 GiB. Hasil model Rp1.738.000 per bulan. Dengan asumsi 100 ribu request sukses, biaya Rp17.380 per seribu request. Ini simulasi biaya, belum tagihan vendor. Rightsizing harus diuji dulu; mengecilkan requests pod belum otomatis menghemat biaya VM.”
+
+Evidence minimal: versi image/source yang benar-benar diuji, pelaksana, waktu, durasi/beban, hasil sukses/gagal dan resource, requests/limits, file asumsi, output biaya, serta keputusan dan batasnya. Data uji dari laptop/versi lain adalah pembanding historis; jangan ditampilkan sebagai hasil Linux saat ini.
+
+Hasil uji singkat belum menetapkan kapasitas maksimum. Jika load test gagal, tetap simpan hasilnya dan jelaskan rencana perbaikan/pengujian ulang. Biaya ilustratif yang bisa dihitung tidak membuktikan SLO terpenuhi.
