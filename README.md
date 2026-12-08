@@ -15,7 +15,7 @@ Sistem informasi *cloud-native* multi-tenant untuk pengelolaan penyewaan (*renta
 ```text
 ├── app/              # Backend Quarkus GearRent (REST API, tests, Dockerfile, .gitea CI)
 ├── gitops/           # Manifest Kubernetes Kustomize (base & overlays/dev) untuk Argo CD
-├── infrastructure/   # Docker Compose (Gitea, Runner, Postgres, Keycloak, Registry, Prometheus, Grafana)
+├── infrastructure/   # Docker Compose (Gitea, Runner, Postgres, Keycloak, Registry, MinIO, Prometheus, Grafana)
 ├── scripts/          # Skrip otomasi setup, deploy, backup/restore, & kapasitas (.sh & .ps1/.py)
 ├── docs/             # Proposal (proposal/), Kapasitas M8 (capacity/), ADR (decisions/), & Portfolio (evidence/)
 ├── tests/            # Unit test skrip kapasitas Python (test_capacity.py)
@@ -65,7 +65,10 @@ cp -n infrastructure/.env.example infrastructure/.env
 
 kubectl create namespace capstone --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n capstone create secret generic capstone-app-secret \
-  --from-literal=DB_PASSWORD=capstone --dry-run=client -o yaml | kubectl apply -f -
+  --from-literal=DB_PASSWORD=capstone \
+  --from-literal=S3_ACCESS_KEY=minioadmin \
+  --from-literal=S3_SECRET_KEY=minioadmin \
+  --dry-run=client -o yaml | kubectl apply -f -
 
 rm -rf app/target
 ./scripts/bootstrap-project.sh
@@ -84,7 +87,10 @@ if (!(Test-Path infrastructure\.env)) { Copy-Item infrastructure\.env.example in
 
 kubectl create namespace capstone --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n capstone create secret generic capstone-app-secret `
-  --from-literal=DB_PASSWORD=capstone --dry-run=client -o yaml | kubectl apply -f -
+  --from-literal=DB_PASSWORD=capstone `
+  --from-literal=S3_ACCESS_KEY=minioadmin `
+  --from-literal=S3_SECRET_KEY=minioadmin `
+  --dry-run=client -o yaml | kubectl apply -f -
 
 Remove-Item -Recurse -Force app\target -ErrorAction SilentlyContinue
 .\scripts\bootstrap-project.ps1
@@ -116,7 +122,7 @@ git status && git add <file> && git commit -m "feat: ..." && git push origin mai
 ./scripts/deploy-lab.sh         # Windows: .\scripts\deploy-lab.ps1
 ```
 
-> **Catatan `gitops/`:** `deploy-lab` hanya mendorong folder `app/` ke repo Gitea `student/capstone-app`. Jika Anda mengubah manifest di `gitops/` (misalnya resource `deployment.yaml` atau `configmap.yaml`), dorong juga perubahannya ke repo Gitea `student/capstone-gitops` agar Argo CD melakukan sinkronisasi ke kluster.
+> **Catatan `gitops/`:** `deploy-lab` hanya mendorong folder `app/` ke repo Gitea `student/capstone-app`. Jika Anda mengubah manifest di `gitops/` (misalnya `replicas`, `deployment.yaml`, `pdb.yaml`, atau `configmap.yaml`), jalankan `./scripts/sync-gitops.sh` *(Windows: `.\scripts\sync-gitops.ps1`)* agar perubahan ikut ter-push ke `student/capstone-gitops` tanpa menimpa tag SHA image aktif.
 
 ### B. Matikan & Nyalakan Kembali Lab Setelah Restart Laptop
 ```bash
@@ -141,6 +147,7 @@ docker compose --env-file infrastructure/.env -f infrastructure/docker-compose.y
 | **Keycloak (IAM/OIDC)** | `http://127.0.0.1:8081` | `admin` / `admin` *(Realm `capstone`)* |
 | **PostgreSQL** | `127.0.0.1:5432` | `capstone` / `capstone` *(DB: `capstone`)* |
 | **OCI Registry** | `http://127.0.0.1:5001/v2/_catalog` | Registry lokal |
+| **MinIO (S3 Storage)** | `http://127.0.0.1:9000` *(Console: `:9001`)* | `minioadmin` / `minioadmin` *(Bucket: `gearrent-inspections`)* |
 | **Argo CD UI** | `https://127.0.0.1:8082` | Jalankan `./scripts/argocd-ui.sh`, user `admin` |
 | **Prometheus / Grafana** | `http://127.0.0.1:9090` / `:3000` | Grafana: `admin` / `admin` *(nyalakan via `up-observability`)* |
 

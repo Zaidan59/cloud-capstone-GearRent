@@ -2,6 +2,7 @@ package id.ac.upnvj.gearrent.service;
 
 import id.ac.upnvj.gearrent.security.AccessContextResolver;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Typed;
 import jakarta.ws.rs.core.Response;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -9,8 +10,9 @@ import java.nio.file.Path;
 import java.util.UUID;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
-/** Local disk-backed implementation of PhotoStorageService for M2 development & automated tests. */
+/** Local disk-backed implementation of PhotoStorageService for development & automated tests. */
 @ApplicationScoped
+@Typed(LocalPhotoStorageService.class)
 public class LocalPhotoStorageService implements PhotoStorageService {
 
     @ConfigProperty(name = "gearrent.storage.bucket", defaultValue = "gearrent-inspections")

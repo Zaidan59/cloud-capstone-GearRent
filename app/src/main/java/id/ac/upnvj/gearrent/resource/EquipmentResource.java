@@ -20,7 +20,9 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
@@ -29,6 +31,8 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 @Consumes(MediaType.APPLICATION_JSON)
 @Tag(name = "Equipment Management", description = "Operations and availability lookup for multimedia rental assets per tenant")
 public class EquipmentResource {
+
+    private static final Set<String> ALLOWED_STATUSES = Set.of("AVAILABLE", "RENTED", "MAINTENANCE");
 
     @Inject
     AccessContextResolver access;
@@ -91,9 +95,7 @@ public class EquipmentResource {
         unit.assetCode = unit.assetCode.trim();
         unit.name = unit.name.trim();
         unit.category = unit.category.trim();
-        if (isBlank(unit.status)) {
-            unit.status = "AVAILABLE";
-        }
+        unit.status = isBlank(unit.status) ? "AVAILABLE" : validateStatus(unit.status);
         unit.persist();
         return Response.status(Response.Status.CREATED).entity(unit).build();
     }
@@ -121,8 +123,19 @@ public class EquipmentResource {
         if (!isBlank(updated.category)) unit.category = updated.category.trim();
         if (updated.dailyRate != null) unit.dailyRate = updated.dailyRate;
         if (updated.conditionNotes != null) unit.conditionNotes = updated.conditionNotes;
-        if (!isBlank(updated.status)) unit.status = updated.status;
+        if (!isBlank(updated.status)) unit.status = validateStatus(updated.status);
         return Response.ok(unit).build();
+    }
+
+    private static String validateStatus(String rawStatus) {
+        String normalized = rawStatus.trim().toUpperCase(Locale.ROOT);
+        if (!ALLOWED_STATUSES.contains(normalized)) {
+            throw AccessContextResolver.error(
+                Response.Status.BAD_REQUEST,
+                "Unsupported status: " + rawStatus + ". Allowed values: AVAILABLE, RENTED, MAINTENANCE"
+            );
+        }
+        return normalized;
     }
 
     private static boolean isBlank(String s) {

@@ -7,3 +7,7 @@ data:
   DB_URL: jdbc:postgresql://postgres:5432/capstone
   DB_USER: capstone
   OIDC_ISSUER: http://keycloak:8080/realms/capstone
+  STORAGE_PROVIDER: s3
+  S3_ENDPOINT: http://minio:9000
+  S3_BUCKET: gearrent-inspections
+  S3_REGION: us-east-1

@@ -23,29 +23,32 @@ cd app && ./mvnw -B verify
 cd app; .\mvnw.cmd -B verify
 ```
 
-**Cakupan 11 Test (`Tests run: 11, Failures: 0, Errors: 0`):**
+**Cakupan 14 Test (`Tests run: 14, Failures: 0, Errors: 0`):**
 - `GreetingResourceTest` (1): Endpoint dasar aplikasi.
 - `ReservationWorkflowTest` (1): Siklus lengkap reservasi → approve → handover → upload/download foto inspeksi → return → late return / damage → maintenance resolve.
 - `AvailabilityAndConcurrencyTest` (3): Cek ketersediaan tanggal, penolakan double booking, dan deadlock-safe multi-unit locking (`PESSIMISTIC_WRITE`).
 - `TenantIsolationAndRoleTest` (3): Isolasi tenant dan RBAC pada mode header-trust (`%test`).
 - `ObservabilityMetricsTest` (1): Validasi metrik `/q/metrics` (`http_server_requests_seconds_bucket` & `agroal_*`).
 - `OidcSecurityTest` (2): Validasi JWT OIDC (`gearrent.auth.trust-headers=false`), penolakan spoofed headers (`401`/`403`), isolasi antar-operator lintas tenant, dan multi-tenant admin via `OidcWiremockTestResource`.
+- `EquipmentValidationTest` (1): Penolakan status unit tidak valid (`400 Bad Request`) dan normalisasi status valid pada `PUT /api/equipments/{id}`.
+- `MinioPhotoStorageServiceTest` (2): Penandatanganan AWS SigV4, pembuatan bucket otomatis satu kali, round-trip upload/download byte foto, serta penolakan `404` dan *path traversal* (`400`).
 
 ---
 
 ## 2. Verifikasi Platform Kubernetes & GitOps (M3 & M4)
 
-Sebelum mengetes endpoint live, pastikan kluster `k3d`, pod aplikasi, dan sinkronisasi Argo CD sudah sehat:
+Sebelum mengetes endpoint live, pastikan kluster `k3d`, kedua pod aplikasi, PodDisruptionBudget, dan sinkronisasi Argo CD sudah sehat:
 
 ```bash
 kubectl get nodes -o wide
-kubectl -n capstone get all,ingress
+kubectl -n capstone get all,ingress,pdb
+kubectl -n capstone get pods -o wide
 kubectl -n argocd get applications.argoproj.io
 curl -sf http://capstone.localhost:8088/q/health/live
 curl -sf http://capstone.localhost:8088/q/health/ready
 ```
 
-Pastikan `capstone-app` di Argo CD berstatus **`Synced` & `Healthy`**, pod `1/1 Running`, dan `/q/health/ready` mengembalikan `"status": "UP"`.
+Pastikan `capstone-app` di Argo CD berstatus **`Synced` & `Healthy`**, **2/2 pod** berstatus `1/1 Running` (tersebar di node `server-0` dan `agent-0`), dan `/q/health/ready` mengembalikan `"status": "UP"`.
 
 ---
 
@@ -217,6 +220,7 @@ end
    - **Runtime & DB Panels:** `DB Active Connections` & `PostgreSQL Agroal Connection Pool`, `JVM Heap Memory`, `CPU Usage (%)`, dan `Vert.x Worker Pool` menampilkan metrik aktif.
 
 > **Jika Grafik Grafana Masih `No data` / `0`:** pastikan traffic dikirim ke port **`8088`** (bukan `8080`), target Prometheus **`UP`**, tunggu >= 20 detik, dan rentang waktu di **`Last 5 minutes`**.
+> **Catatan Multi-Replica (`replicas: 2`):** Prometheus men-scrape via `k3d-capstone-serverlb:80/q/metrics`, sehingga setiap siklus scrape (`10s`) dapat mengenai pod yang berbeda secara bergantian. Untuk lab lokal hal ini cukup sebagai pengamatan layanan; metrik teragregasi penuh memerlukan *pod discovery* per-pod.
 
 ---
 
@@ -266,13 +270,44 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/roo
 
 ## 7. Uji Reliability, Self-Healing, & Backup/Restore (M7)
 
-### A. Pod Failure & Self-Healing Kubernetes
+### A. Pod Failure, Zero-Downtime Multi-Pod, & Self-Healing Kubernetes
+Dengan `replicas: 2`, `PodDisruptionBudget` (`minAvailable: 1`), dan `podAntiAffinity`, menghapus 1 pod tidak memutus layanan:
+
 ```bash
-date
-kubectl -n capstone delete pod -l app=capstone-app
+# 1. Jalankan loop request di terminal terpisah (atau background) sambil menghapus 1 pod
+POD_ONE=$(kubectl -n capstone get pods -l app=capstone-app -o jsonpath='{.items[0].metadata.name}')
+(for i in $(seq 1 20); do
+  code=$(curl -s -o /dev/null -w "%{http_code}" http://capstone.localhost:8088/q/health/ready)
+  echo "$(date +%H:%M:%S) ready=$code"
+  sleep 1
+done) &
+
+kubectl -n capstone delete pod "$POD_ONE"
 kubectl -n capstone wait --for=condition=Ready pod -l app=capstone-app --timeout=120s
-date
-curl -sf http://capstone.localhost:8088/q/health/ready
+wait
+```
+
+Pastikan seluruh baris output `ready=...` tetap **`200`** selama proses recreate pod berlangsung.
+
+### A2. Persistensi Foto Inspeksi Lintas Pod (MinIO S3)
+```bash
+# Ambil ID inspeksi handover setelah langkah handover di Bagian 4 (atau ganti INSP_ID=1)
+INSP_ID=1
+printf '\x89PNG\r\n\x1a\nGEARRENT-MINIO-CHECK' > /tmp/check-photo.png
+
+curl -sf -X POST "http://capstone.localhost:8088/api/inspections/$INSP_ID/photo?filename=check.png" \
+  -H "Authorization: Bearer $TOK_OP_A" \
+  -H "Content-Type: image/png" \
+  --data-binary @/tmp/check-photo.png | jq '{id, photoBucket, photoObjectKey, photoSizeBytes}'
+
+# Unduh berulang kali (di-load-balance ke kedua pod) dan pastikan tetap 200 OK
+for i in $(seq 1 6); do
+  code=$(curl -s -o /tmp/downloaded-photo.png -w "%{http_code}" \
+    -H "Authorization: Bearer $TOK_USERA" \
+    "http://capstone.localhost:8088/api/inspections/$INSP_ID/photo")
+  echo "attempt $i -> HTTP $code ($(wc -c < /tmp/downloaded-photo.png) bytes)"
+done
+rm -f /tmp/check-photo.png /tmp/downloaded-photo.png
 ```
 
 ### B. Backup & Validasi Restore PostgreSQL (Terisolasi)
@@ -310,37 +345,42 @@ Referensi lengkap dan baseline laporan tersedia di [docs/capacity/README.md](doc
 kubectl -n capstone top pods
 kubectl -n capstone describe deploy capstone-app | grep -A 6 "Limits:"
 
-# Jalankan unit test matematika kapasitas & unit-cost (4 tests)
+# Jalankan unit test matematika kapasitas & FinOps (6 tests)
 python3 -m unittest discover -s tests -p test_capacity.py -v
 ```
 
 ### B. Load Test & Sampling Metrics API dengan JWT (`scripts/capacity.py`)
-Gunakan `--token-file` (disimpan di luar repo, misalnya `/tmp/gearrent-token.txt`) karena runtime terbaru mewajibkan Bearer JWT Keycloak. *(Catatan: access token Keycloak default berlaku 5 menit, jadi perbarui token atau sesuaikan lifespan sebelum menjalankan semua fase.)*
+Gunakan `--token-file` (disimpan di luar repo, misalnya `/tmp/gearrent-token.txt`) karena runtime terbaru mewajibkan Bearer JWT Keycloak. *(Catatan: access token Keycloak default berlaku 5 menit / `300s`, sedangkan total tiga fase adalah `60s + 120s + 120s` ditambah jeda antar-fase; karena itu perintah di bawah me-refresh `/tmp/gearrent-token.txt` sebelum setiap fase agar fase terakhir tidak terkena `401`.)*
 
 **Linux / macOS (Bash):**
 ```bash
-# 1. Simpan access token operator sementara di /tmp
-curl -fsS -X POST "http://127.0.0.1:8081/realms/capstone/protocol/openid-connect/token" \
-  -d "client_id=capstone-app" -d "grant_type=password" -d "username=operator" -d "password=operator" \
-  | jq -r '.access_token' > /tmp/gearrent-token.txt
+# 1. Helper untuk memperbarui access token operator sementara di /tmp
+refresh_token() {
+  curl -fsS -X POST "http://127.0.0.1:8081/realms/capstone/protocol/openid-connect/token" \
+    -d "client_id=capstone-app" -d "grant_type=password" -d "username=operator" -d "password=operator" \
+    | jq -r '.access_token' > /tmp/gearrent-token.txt
+}
 
-# 2. Jalankan 3 fase pengukuran pada kluster k3d-capstone
+# 2. Jalankan 3 fase pengukuran pada kluster k3d-capstone (refresh token tiap fase)
 SRC_SHA=$(git rev-parse HEAD)
 OUT_DIR="/tmp/m8-jwt-run"
 rm -rf "$OUT_DIR"
 
+refresh_token
 python3 scripts/capacity.py --kubeconfig "$HOME/.kube/config" --context k3d-capstone \
   --namespace capstone --deployment capstone-app --selector app=capstone-app \
   --url http://127.0.0.1:8088 --host capstone.localhost --source "$SRC_SHA" \
   --executor "Local k3d JWT test" --token-file /tmp/gearrent-token.txt \
   --workers 0 --seconds 60 --sample-seconds 15 --out "$OUT_DIR/idle"
 
+refresh_token
 python3 scripts/capacity.py --kubeconfig "$HOME/.kube/config" --context k3d-capstone \
   --namespace capstone --deployment capstone-app --selector app=capstone-app \
   --url http://127.0.0.1:8088 --host capstone.localhost --source "$SRC_SHA" \
   --executor "Local k3d JWT test" --token-file /tmp/gearrent-token.txt \
   --workers 2 --seconds 120 --sample-seconds 15 --out "$OUT_DIR/load-2"
 
+refresh_token
 python3 scripts/capacity.py --kubeconfig "$HOME/.kube/config" --context k3d-capstone \
   --namespace capstone --deployment capstone-app --selector app=capstone-app \
   --url http://127.0.0.1:8088 --host capstone.localhost --source "$SRC_SHA" \
@@ -353,28 +393,33 @@ rm -f /tmp/gearrent-token.txt
 
 **Linux / macOS (Fish shell):**
 ```fish
-# 1. Simpan access token operator sementara di /tmp
-curl -fsS -X POST "http://127.0.0.1:8081/realms/capstone/protocol/openid-connect/token" \
-  -d "client_id=capstone-app" -d "grant_type=password" -d "username=operator" -d "password=operator" \
-  | jq -r '.access_token' > /tmp/gearrent-token.txt
+# 1. Helper untuk memperbarui access token operator sementara di /tmp
+function refresh_token
+  curl -fsS -X POST "http://127.0.0.1:8081/realms/capstone/protocol/openid-connect/token" \
+    -d "client_id=capstone-app" -d "grant_type=password" -d "username=operator" -d "password=operator" \
+    | jq -r '.access_token' > /tmp/gearrent-token.txt
+end
 
-# 2. Jalankan 3 fase pengukuran pada kluster k3d-capstone
+# 2. Jalankan 3 fase pengukuran pada kluster k3d-capstone (refresh token tiap fase)
 set SRC_SHA (git rev-parse HEAD)
 set OUT_DIR "/tmp/m8-jwt-run"
 rm -rf "$OUT_DIR"
 
+refresh_token
 python3 scripts/capacity.py --kubeconfig "$HOME/.kube/config" --context k3d-capstone \
   --namespace capstone --deployment capstone-app --selector app=capstone-app \
   --url http://127.0.0.1:8088 --host capstone.localhost --source "$SRC_SHA" \
   --executor "Local k3d JWT test" --token-file /tmp/gearrent-token.txt \
   --workers 0 --seconds 60 --sample-seconds 15 --out "$OUT_DIR/idle"
 
+refresh_token
 python3 scripts/capacity.py --kubeconfig "$HOME/.kube/config" --context k3d-capstone \
   --namespace capstone --deployment capstone-app --selector app=capstone-app \
   --url http://127.0.0.1:8088 --host capstone.localhost --source "$SRC_SHA" \
   --executor "Local k3d JWT test" --token-file /tmp/gearrent-token.txt \
   --workers 2 --seconds 120 --sample-seconds 15 --out "$OUT_DIR/load-2"
 
+refresh_token
 python3 scripts/capacity.py --kubeconfig "$HOME/.kube/config" --context k3d-capstone \
   --namespace capstone --deployment capstone-app --selector app=capstone-app \
   --url http://127.0.0.1:8088 --host capstone.localhost --source "$SRC_SHA" \
@@ -386,6 +431,8 @@ rm -f /tmp/gearrent-token.txt
 ```
 
 ### C. Generate Worksheet & Ringkasan Visual (`scripts/capacity_report.py`)
+Pastikan seluruh tiga fase (`idle/results.json`, `load-2/results.json`, dan `load-8/results.json`) selesai dengan `--source` commit dan image container yang sama sebelum menjalankan `capacity_report.py`. Jika sempat terputus di tengah jalan, bersihkan `/tmp/m8-jwt-run` lalu jalankan ulang ketiga fase dari awal.
+
 ```bash
 # Bangun worksheet & JPG dari 3 folder fase (idle, load-2, load-8)
 python3 scripts/capacity_report.py --results /tmp/m8-jwt-run \
