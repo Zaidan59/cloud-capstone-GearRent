@@ -27,3 +27,4 @@ AGENTS.md
 scripts/__pycache__/
 tests/__pycache__/
 /demo-capacity-*/
+graphify-out/

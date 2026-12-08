@@ -341,7 +341,7 @@ Referensi lengkap dan baseline laporan tersedia di [docs/capacity/README.md](doc
 
 ### A. Cek Resource Pod Aktif & Unit Test Perhitungan M8
 ```bash
-# Cek pemakaian CPU/RAM aktual pod vs requests/limits (100m/192Mi – 500m/512Mi)
+# Cek pemakaian CPU/RAM aktual pod vs requests/limits (100m/256Mi – 500m/512Mi)
 kubectl -n capstone top pods
 kubectl -n capstone describe deploy capstone-app | grep -A 6 "Limits:"
 
