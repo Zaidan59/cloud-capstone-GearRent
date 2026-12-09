@@ -2,12 +2,6 @@
 
 Sistem informasi *cloud-native* multi-tenant untuk pengelolaan penyewaan (*rental*), alokasi unit, serah-terima/inspeksi, dan pemeliharaan (*maintenance*) peralatan multimedia.
 
-**Tim Kelompok 2:**
-- Muhammad Kevin Rasendriya (`2210512104`)
-- Muhammad Zaidan (`2410512043`)
-- Dhaifulloh Raihan Zayyan (`2410512129`)
-- Justin Joshia Banjarnahor (`2410512133`)
-
 > **Panduan Pengujian:** Seluruh skenario pengujian aplikasi, API OIDC, observability, self-healing, backup/restore, dan benchmark kapasitas dipusatkan di **[TESTING.md](TESTING.md)**.
 
 ## Struktur Repository
