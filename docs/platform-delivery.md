@@ -6,7 +6,7 @@ Dokumen ini merangkum jalur dari perubahan kode sampai aplikasi berjalan di klus
 
 | Area | Implementasi | Konfigurasi utama |
 | --- | --- | --- |
-| Container | Image JVM Quarkus berbasis Eclipse Temurin 21, berjalan sebagai UID 1001 | `app/Dockerfile` |
+| Container | Image JVM Quarkus berbasis Eclipse Temurin 21; UID 1001, root filesystem read-only, seccomp default, dan tanpa Linux capabilities tambahan | `app/Dockerfile`, `gitops/base/deployment.yaml` |
 | Kubernetes | Kluster k3d, namespace `capstone`, Kustomize, Service, Ingress, health probes dan batas resource | `scripts/create-cluster.*`, `gitops/base/`, `gitops/overlays/dev/` |
 | CI | Gitea Actions dengan runner lokal; verifikasi Maven untuk push dan pull request | `app/.gitea/workflows/ci.yml`, `infrastructure/runner/` |
 | Registry | OCI Distribution Registry lokal; CI memberi image tag dari 12 karakter SHA Git | `infrastructure/docker-compose.yml`, `infrastructure/k3d/registries.yaml` |
