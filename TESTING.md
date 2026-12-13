@@ -48,7 +48,7 @@ curl -sf http://capstone.localhost:8088/q/health/live
 curl -sf http://capstone.localhost:8088/q/health/ready
 ```
 
-Pastikan `capstone-app` di Argo CD berstatus **`Synced` & `Healthy`**, **2/2 pod** berstatus `1/1 Running` (tersebar di node `server-0` dan `agent-0`), dan `/q/health/ready` mengembalikan `"status": "UP"`.
+Pastikan `capstone-app` di Argo CD berstatus **`Synced` & `Healthy`**, Deployment menunjukkan **`1/1`**, pod berstatus `1/1 Running`, dan `/q/health/ready` mengembalikan `"status": "UP"`.
 
 ---
 
@@ -220,7 +220,7 @@ end
    - **Runtime & DB Panels:** `DB Active Connections` & `PostgreSQL Agroal Connection Pool`, `JVM Heap Memory`, `CPU Usage (%)`, dan `Vert.x Worker Pool` menampilkan metrik aktif.
 
 > **Jika Grafik Grafana Masih `No data` / `0`:** pastikan traffic dikirim ke port **`8088`** (bukan `8080`), target Prometheus **`UP`**, tunggu >= 20 detik, dan rentang waktu di **`Last 5 minutes`**.
-> **Catatan Multi-Replica (`replicas: 2`):** Prometheus men-scrape via `k3d-capstone-serverlb:80/q/metrics`, sehingga setiap siklus scrape (`10s`) dapat mengenai pod yang berbeda secara bergantian. Untuk lab lokal hal ini cukup sebagai pengamatan layanan; metrik teragregasi penuh memerlukan *pod discovery* per-pod.
+> **Catatan Satu Replika (`replicas: 1`):** Prometheus men-scrape melalui `k3d-capstone-serverlb:80/q/metrics` ke satu pod aplikasi. Tidak ada pod cadangan untuk menerima trafik saat pod tersebut sedang dibuat ulang.
 
 ---
 
@@ -270,11 +270,11 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/roo
 
 ## 7. Uji Reliability, Self-Healing, & Backup/Restore (M7)
 
-### A. Pod Failure, Zero-Downtime Multi-Pod, & Self-Healing Kubernetes
-Dengan `replicas: 2`, `PodDisruptionBudget` (`minAvailable: 1`), dan `podAntiAffinity`, menghapus 1 pod tidak memutus layanan:
+### A. Pod Failure & Self-Healing Kubernetes
+Dengan `replicas: 1`, Deployment membuat ulang pod yang dihapus. Layanan dapat tidak tersedia sementara sampai pod pengganti siap; konfigurasi ini tidak menyediakan failover tanpa jeda.
 
 ```bash
-# 1. Jalankan loop request di terminal terpisah (atau background) sambil menghapus 1 pod
+# 1. Jalankan loop request di terminal terpisah sambil menghapus pod
 POD_ONE=$(kubectl -n capstone get pods -l app=capstone-app -o jsonpath='{.items[0].metadata.name}')
 (for i in $(seq 1 20); do
   code=$(curl -s -o /dev/null -w "%{http_code}" http://capstone.localhost:8088/q/health/ready)
@@ -287,7 +287,7 @@ kubectl -n capstone wait --for=condition=Ready pod -l app=capstone-app --timeout
 wait
 ```
 
-Pastikan seluruh baris output `ready=...` tetap **`200`** selama proses recreate pod berlangsung.
+Amati bahwa request dapat gagal sementara selama pod dibuat ulang. Setelah rollout selesai, `/q/health/ready` harus kembali mengembalikan **`200`**.
 
 ### A2. Persistensi Foto Inspeksi Lintas Pod (MinIO S3)
 ```bash
