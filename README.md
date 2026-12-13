@@ -158,6 +158,7 @@ kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.pas
 ## 5. Dokumentasi Pendukung & Pengujian
 
 - **Panduan Pengujian Lengkap (M2–M8):** [TESTING.md](TESTING.md)
+- **Platform & Delivery (container, Kubernetes, Gitea CI, registry, GitOps, observability):** [docs/platform-delivery.md](docs/platform-delivery.md)
 - **Proposal Awal (M0/M1):** [Kelompok 2_Capstone_104_043_129_133.pdf](docs/proposal/Kelompok%202_Capstone_104_043_129_133.pdf)
 - **Kapasitas & FinOps (M8):** [docs/capacity/README.md](docs/capacity/README.md) & [docs/capacity/REPORT.md](docs/capacity/REPORT.md)
 - **Architecture Decision Records (ADR-001 s.d. ADR-007):** [docs/decisions/README.md](docs/decisions/README.md)

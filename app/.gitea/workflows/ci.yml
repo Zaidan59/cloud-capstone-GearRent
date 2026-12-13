@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  build-test-scan-publish:
+  verify:
     runs-on: capstone
     steps:
       - name: Checkout
@@ -29,6 +29,14 @@ jobs:
           else
             echo "Skipping verification: repository currently using dummy service for initial GitOps pipeline validation."
           fi
+
+  publish-and-deploy:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: capstone
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Build, scan, publish, and update GitOps desired state
         env:
