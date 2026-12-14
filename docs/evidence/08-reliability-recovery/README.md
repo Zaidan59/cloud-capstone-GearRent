@@ -1,5 +1,13 @@
 # 08 — Reliability, Self-Healing & Backup/Restore (M7)
 
+## Validasi tambahan 14 Desember 2026
+
+[Hasil pengujian Windows](2026-12-14-windows/README.md) dan
+[metadata aktual](2026-12-14-windows/verification.json) membuktikan backup/restore
+database lokal dengan kecocokan jumlah baris dan hash isi enam tabel. RPO tetap
+belum terverifikasi. Bukti ini terpisah dari metadata baseline dan checklist
+historis di bawah; tidak mencakup delete pod, foto/MinIO atau RTO layanan.
+
 ## Evidence Metadata
 
 | Field | Detail |
