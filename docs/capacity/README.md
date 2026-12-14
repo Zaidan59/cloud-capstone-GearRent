@@ -22,6 +22,52 @@ Koordinasikan waktu dengan pemilik 06 dan 08. Jangan deployment, mengganti image
 atau menghapus pod selama run. Resource dan UID pod diperiksa sebelum/sesudah.
 Output folder harus baru. Skrip menolak menimpa hasil yang sudah ada.
 
+## Console Capacity & FinOps
+
+`scripts/capacity_console.py` menyediakan menu presentasi dengan Python standard
+library. Jalankan dari root repo; pada Linux gunakan `python3` jika diperlukan.
+Menu biaya dan hasil tersimpan tidak memerlukan cluster. Pembacaan resource
+memerlukan kubectl, akses cluster dan Metrics API, tanpa mengubah workload.
+
+```bash
+python scripts/capacity_console.py
+python scripts/capacity_console.py cost
+python scripts/capacity_console.py scenarios --volumes 50000 100000 200000
+python scripts/capacity_console.py resource --namespace capstone --deployment capstone-app
+```
+
+Menu: `1` resource live, `2` hasil tersimpan, `3` asumsi/biaya, `4` skenario volume,
+`0` keluar. Opsi `--kubeconfig`, `--context`, `--namespace`, `--deployment` dan
+`--selector` menyesuaikan lingkungan; default kubeconfig/context mengikuti kubectl.
+Selector default dibaca dari matchLabels Deployment. Untuk selector dengan
+matchExpressions, berikan `--selector` yang sesuai. Replika, image dan resource
+ditampilkan dari runtime, bukan angka yang ditetapkan di console.
+
+`--results` menerima satu atau beberapa path JSON hasil `capacity.py`.
+Default-nya `results/2026-11-23/live-demo-60s/results.json` pada folder dokumentasi
+ini. Output dilabeli historis serta menampilkan versi, waktu, pelaksana dan ringkasan;
+memilih menu tidak menjalankan load test baru atau mencetak request mentah.
+
+```bash
+python scripts/capacity_console.py results --results docs/capacity/results/2026-11-23/load-2/results.json docs/capacity/results/2026-11-23/load-8/results.json
+python scripts/capacity_console.py cost --model docs/capacity/cost-assumptions.json
+python -m unittest discover -s tests -p "test_capacity*.py" -v
+```
+
+Default path model/hasil dihitung dari lokasi script, sehingga console dapat
+dipanggil lewat path absolut dari folder lain. Path yang diberikan sendiri melalui
+opsi mengikuti folder kerja pemanggil. `--model` memakai fungsi `cost_model()` yang
+sama dengan collector; skenario volume tidak mengubah file asumsi.
+
+Resource live hanya satu sampel Metrics API, bukan puncak pengujian. Jika ada pod
+tanpa metrik, `missing_metrics_for_pods` mencantumkannya dan total hanya mencakup
+pod yang berhasil diukur; jangan menganggap total parsial sebagai kondisi seluruh
+deployment. Error kubectl tidak mencetak stderr credential plugin. File tidak
+valid atau cluster yang tidak dapat diakses dilaporkan sebagai kegagalan, tanpa
+mengganti hasil dengan angka contoh. Biaya tetap ilustratif, bukan tagihan vendor.
+
+## Pengukuran baseline
+
 Contoh PowerShell untuk lingkungan lokal pengujian ini.
 
 Contoh header demo di bawah hanya berlaku untuk runtime baseline 4987995.
