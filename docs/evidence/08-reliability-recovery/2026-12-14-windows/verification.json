@@ -1,0 +1,100 @@
+{
+  "started_utc": "2026-12-14T14:28:09.851274+00:00",
+  "finished_utc": "2026-12-14T14:28:23.813445+00:00",
+  "execution": "Dijalankan agent pada laptop Kevin atas permintaan pengguna",
+  "repository_commit": "a1f9f61ac9c0fd1b5b416c3af9f418927fa037a4",
+  "container": "gearrent-latest-postgres",
+  "source_database": "gearrent_latest",
+  "validation_database": "gearrent_validation_20261214_212809",
+  "backup_file": "gearrent_latest.dump",
+  "backup_bytes": 14986,
+  "backup_sha256": "2b8764eb6bf572cb351db17306043ef3404d3938bbcb9ef57b3c4e983e8734e8",
+  "backup_seconds": 0.771,
+  "restore_seconds": 0.434,
+  "source_before": {
+    "equipment_units": {
+      "rows": 6,
+      "content_sha256": "ac34389976061732050bec789fa4f488d8f188cf2946ed16e247a76dd1ceed54"
+    },
+    "inspection_records": {
+      "rows": 4,
+      "content_sha256": "a6ff0be7c521c8bb672a20591d5585f5863f7521ae2ac7ee16e2507737f20f7a"
+    },
+    "maintenance_records": {
+      "rows": 1,
+      "content_sha256": "8e14e288993114e7421fab0ca72d44ef64985ad3372ecb55601b799f94c3c360"
+    },
+    "reservation_items": {
+      "rows": 3,
+      "content_sha256": "50441dec2bd9a0b77fadda72100efbe69dc3513fc74c50d8ac018191670aee35"
+    },
+    "reservations": {
+      "rows": 3,
+      "content_sha256": "c6d74d1a255972b3939c43071ae103ee0961db636b3c9e431692eb804810f7f1"
+    },
+    "tenants": {
+      "rows": 2,
+      "content_sha256": "14b53f2cb2e63a35097feaa8218e842866d60baffa9d0b44278178ec0678d2b5"
+    }
+  },
+  "source_after_backup": {
+    "equipment_units": {
+      "rows": 6,
+      "content_sha256": "ac34389976061732050bec789fa4f488d8f188cf2946ed16e247a76dd1ceed54"
+    },
+    "inspection_records": {
+      "rows": 4,
+      "content_sha256": "a6ff0be7c521c8bb672a20591d5585f5863f7521ae2ac7ee16e2507737f20f7a"
+    },
+    "maintenance_records": {
+      "rows": 1,
+      "content_sha256": "8e14e288993114e7421fab0ca72d44ef64985ad3372ecb55601b799f94c3c360"
+    },
+    "reservation_items": {
+      "rows": 3,
+      "content_sha256": "50441dec2bd9a0b77fadda72100efbe69dc3513fc74c50d8ac018191670aee35"
+    },
+    "reservations": {
+      "rows": 3,
+      "content_sha256": "c6d74d1a255972b3939c43071ae103ee0961db636b3c9e431692eb804810f7f1"
+    },
+    "tenants": {
+      "rows": 2,
+      "content_sha256": "14b53f2cb2e63a35097feaa8218e842866d60baffa9d0b44278178ec0678d2b5"
+    }
+  },
+  "restored": {
+    "equipment_units": {
+      "rows": 6,
+      "content_sha256": "ac34389976061732050bec789fa4f488d8f188cf2946ed16e247a76dd1ceed54"
+    },
+    "inspection_records": {
+      "rows": 4,
+      "content_sha256": "a6ff0be7c521c8bb672a20591d5585f5863f7521ae2ac7ee16e2507737f20f7a"
+    },
+    "maintenance_records": {
+      "rows": 1,
+      "content_sha256": "8e14e288993114e7421fab0ca72d44ef64985ad3372ecb55601b799f94c3c360"
+    },
+    "reservation_items": {
+      "rows": 3,
+      "content_sha256": "50441dec2bd9a0b77fadda72100efbe69dc3513fc74c50d8ac018191670aee35"
+    },
+    "reservations": {
+      "rows": 3,
+      "content_sha256": "c6d74d1a255972b3939c43071ae103ee0961db636b3c9e431692eb804810f7f1"
+    },
+    "tenants": {
+      "rows": 2,
+      "content_sha256": "14b53f2cb2e63a35097feaa8218e842866d60baffa9d0b44278178ec0678d2b5"
+    }
+  },
+  "source_unchanged_during_backup": true,
+  "all_table_counts_and_contents_match": true,
+  "limitations": [
+    "Validasi database saja; file foto/object storage tidak dicadangkan.",
+    "Restore pada server PostgreSQL yang sama, bukan simulasi kehilangan host.",
+    "Durasi restore bukan RTO end-to-end; RPO operasional belum dibuktikan.",
+    "Snapshot tabel dibandingkan sebelum/sesudah backup; tidak ada workload konkuren yang sengaja dijalankan."
+  ]
+}
