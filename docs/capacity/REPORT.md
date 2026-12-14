@@ -2,6 +2,19 @@
 
 Muhammad Kevin Rasendriya, NIM 2210512104. Group A02.
 
+## Status laporan
+
+Laporan ini merekam baseline historis **23 November 2026** untuk source `4987995`,
+satu replika dan autentikasi trusted headers. Angka request RAM 192Mi, limit,
+headroom serta usulan 320Mi di bawah berlaku untuk pengujian tersebut, bukan
+pernyataan konfigurasi deployment saat ini. Usulan resource tidak otomatis diterapkan.
+
+Untuk pengujian baru, periksa image/digest, jumlah replika, requests/limits dan
+autentikasi runtime aktual. Simpan hasil baru terpisah agar baseline tetap dapat
+ditelusuri. Cara membandingkan resource satu dan beberapa replika dijelaskan di
+[panduan pengukuran](README.md#membandingkan-jumlah-replika); langkah uji runtime
+ada di [TESTING.md](../../TESTING.md#8-pengukuran-kapasitas-load-test--finops-m8).
+
 ## Versi dan metode
 
 Pengujian lokal berbantuan otomasi pada laptop Muhammad Kevin Rasendriya.
