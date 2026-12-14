@@ -7,6 +7,11 @@ headroom dan model biaya. Hasil ada di [REPORT.md](REPORT.md), data mentah
 di [results/2026-11-23](results/2026-11-23), dan bukti visual di
 [09_evidence.jpg](09_evidence.jpg).
 
+REPORT.md dan hasil di `results/2026-11-23/` merupakan baseline historis satu
+replika pada source `4987995`, bukan hasil pengukuran deployment terbaru.
+Untuk run baru, ikuti [TESTING.md bagian M8](../../TESTING.md#8-pengukuran-kapasitas-load-test--finops-m8)
+dan gunakan versi, autentikasi serta konfigurasi workload yang benar-benar berjalan.
+
 ## Persiapan
 
 Python 3.10+, kubectl, dan akses kubeconfig cluster diperlukan untuk pengukuran.
@@ -64,6 +69,25 @@ python scripts/capacity.py --kubeconfig $kube --source COMMIT_IMAGE_TERBARU `
     --executor 'Sesi pengujian lokal kelompok A02' --token-file C:\private\access-token.txt `
     --workers 2 --seconds 120 --out run-jwt/load-2
 ```
+
+## Membandingkan jumlah replika
+
+`cpu_max_m` dan `memory_max_mib` pada ringkasan collector adalah puncak total
+penggunaan pod aplikasi yang tersampel, bukan pemakaian satu pod. Bandingkan
+dengan total requests/limits untuk pod/container yang diukur. Jika setiap pod
+memiliki resource yang sama dan jumlah replika tetap, total limit adalah limit
+per pod dikalikan jumlah replika.
+
+Contoh dua pod, masing-masing berlimit CPU 500m dan RAM 512Mi: total limit CPU
+1000m dan RAM 1024Mi. Ini contoh perhitungan, bukan klaim jumlah replika aktif.
+Headroom dihitung dengan `(total limit - maksimum total tersampel) / total limit × 100%`.
+Periksa sampel per pod juga; total yang rendah dapat menyembunyikan satu pod yang sibuk.
+
+Catat jumlah replika, image/digest, autentikasi, requests/limits, beban dan durasi
+untuk setiap run. Jika pod atau deployment berubah selama pengukuran, tinjau
+validitas hasil sebelum membandingkannya. Hasil dengan jumlah replika berbeda
+tidak sendirinya membuktikan scaling lebih efisien. Headroom pod juga tidak sama
+dengan kapasitas bebas node atau jaminan jumlah pengguna tambahan.
 
 ## Bangun worksheet dan JPG
 
